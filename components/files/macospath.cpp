@@ -4,6 +4,7 @@
 
 #include <cstdlib>
 #include <filesystem>
+#include <TargetConditionals.h>
 #include <mach-o/dyld.h>
 #include <pwd.h>
 #include <unistd.h>
@@ -69,17 +70,26 @@ namespace Files
     std::filesystem::path MacOsPath::getUserConfigPath() const
     {
         std::filesystem::path userPath(getUserHome());
+#if TARGET_OS_TV
+        // tvOS apps keep files only in Caches (or tmp)
+        return userPath / "Library/Caches" / mName / "config";
+#else
         userPath /= "Library/Preferences/";
 
         return userPath / mName;
+#endif
     }
 
     std::filesystem::path MacOsPath::getUserDataPath() const
     {
         std::filesystem::path userPath(getUserHome());
+#if TARGET_OS_TV
+        return userPath / "Library/Caches" / mName / "data";
+#else
         userPath /= "Library/Application Support/";
 
         return userPath / mName;
+#endif
     }
 
     std::filesystem::path MacOsPath::getGlobalConfigPath() const
@@ -97,7 +107,12 @@ namespace Files
 
     std::filesystem::path MacOsPath::getLocalPath() const
     {
+#if TARGET_OS_TV
+        // an iOS-style bundle is flat, with the executable in the .app itself, and codesign reserves "Resources"
+        return getBinaryPath().parent_path() / "Content";
+#else
         return getBinaryPath().parent_path().parent_path() / "Resources";
+#endif
     }
 
     std::filesystem::path MacOsPath::getGlobalDataPath() const

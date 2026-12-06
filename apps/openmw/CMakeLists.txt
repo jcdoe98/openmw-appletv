@@ -32,7 +32,7 @@ add_openmw_dir (mwinput
     )
 
 add_openmw_dir (mwgui
-    layout textinput widgets race class birth review windowmanagerimp console dialogue
+    layout textinput widgets race class birth review windowmanagerimp console dialogue onscreenkeyboard controllernav
     windowbase statswindow messagebox journalwindow charactercreation
     mapwindow windowpinnablebase tooltips scrollwindow bookwindow resourceskin
     formatting inventorywindow container hud countdialog tradewindow settingswindow
@@ -154,6 +154,11 @@ if(BUILD_OPENMW)
     endif()
 
     target_link_libraries(openmw openmw-lib)
+    # how to link gl4es where it can't export the standard GL names itself (Apple platforms)
+    set(OPENMW_GL4ES_LINK_OPTIONS "" CACHE STRING "Extra link options for the openmw executable when using gl4es")
+    if(OPENMW_GL4ES_LINK_OPTIONS)
+        target_link_options(openmw PRIVATE ${OPENMW_GL4ES_LINK_OPTIONS})
+    endif()
 
     # Workaround necessary to ensure osgAnimation::MatrixLinearSampler dynamic casts work under Clang
     # NOTE: it's unclear whether the broken behavior is spec-compliant
@@ -225,7 +230,7 @@ if (USE_SYSTEM_TINYXML)
     target_link_libraries(openmw-lib ${TinyXML_LIBRARIES})
 endif()
 
-if (NOT UNIX)
+if (NOT UNIX OR CMAKE_SYSTEM_NAME STREQUAL "tvOS")
     target_link_libraries(openmw-lib ${SDL2MAIN_LIBRARY})
 endif()
 
@@ -249,11 +254,25 @@ if(APPLE AND BUILD_OPENMW)
         POST_BUILD
         COMMAND cp "${OpenMW_BINARY_DIR}/resources/version" "${BUNDLE_RESOURCES_DIR}/resources")
 
-    find_library(COCOA_FRAMEWORK Cocoa)
-    find_library(IOKIT_FRAMEWORK IOKit)
-    target_link_libraries(openmw ${COCOA_FRAMEWORK} ${IOKIT_FRAMEWORK})
+    if (CMAKE_SYSTEM_NAME STREQUAL "tvOS")
+        # saves and settings live in the cache, which tvOS may clear: keep them on the Mac too
+        enable_language(OBJCXX)
+        # the shareable build imports the player's Morrowind.ini the way the PC launcher does
+        target_sources(openmw PRIVATE tvos/savesync.mm tvos/gamedata.mm ${CMAKE_SOURCE_DIR}/apps/mwiniimporter/importer.cpp)
+        set_source_files_properties(tvos/savesync.mm tvos/gamedata.mm PROPERTIES COMPILE_OPTIONS "-fobjc-arc")
+        # SDL2 on UIKit, the system OpenAL and the GL ES that gl4es draws with
+        foreach (_framework UIKit Foundation QuartzCore OpenGLES Metal GameController CoreHaptics
+                CoreBluetooth AVFoundation AudioToolbox CoreAudio OpenAL)
+            target_link_options(openmw PRIVATE "LINKER:SHELL:-framework ${_framework}")
+        endforeach ()
+        target_link_libraries(openmw iconv)
+    else ()
+        find_library(COCOA_FRAMEWORK Cocoa)
+        find_library(IOKIT_FRAMEWORK IOKit)
+        target_link_libraries(openmw ${COCOA_FRAMEWORK} ${IOKIT_FRAMEWORK})
+    endif ()
 
-    if (FFmpeg_FOUND)
+    if (FFmpeg_FOUND AND NOT CMAKE_SYSTEM_NAME STREQUAL "tvOS")
         target_link_options(openmw PRIVATE "LINKER:SHELL:-framework CoreVideo"
                                            "LINKER:SHELL:-framework CoreMedia"
                                            "LINKER:SHELL:-framework VideoToolbox"

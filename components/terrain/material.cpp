@@ -197,8 +197,10 @@ namespace Terrain
             if (!blendmaps.empty())
             {
                 stateset->setMode(GL_BLEND, osg::StateAttribute::ON);
-                // This pass needs normals-buffer blending.
-                stateset->setAttribute(new osg::Enablei(GL_BLEND, 1));
+                // This pass needs normals-buffer blending. Only where indexed blending exists (0.51's guard, dropped
+                // upstream in bc185d44): without it OSG logs a failed Enablei for every terrain pass, every frame
+                if (sceneManager->getSupportsNormalsRT())
+                    stateset->setAttribute(new osg::Enablei(GL_BLEND, 1));
                 stateset->setRenderBinDetails(firstLayer ? 0 : 1, "RenderBin");
                 if (!firstLayer)
                 {

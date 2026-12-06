@@ -54,7 +54,12 @@ namespace MWRender
             osg::ref_ptr<osg::StateSet> stateset = new osg::StateSet;
             // bindings are set in the compute shader
             if (!mUseCompute)
+            {
                 stateset->addUniform(new osg::Uniform("imageIn", 0));
+                // fullscreen_tri.vert's scaling: GL ES allows no uniform initializers, so it's set here as
+                // pingpongcanvas.cpp does (unset, it is 0 and every pixel samples one corner of the ripple map)
+                stateset->addUniform(new osg::Uniform("scaling", osg::Vec2f(1, 1)));
+            }
 
             stateset->addUniform(new osg::Uniform("offset", osg::Vec2f()));
             stateset->addUniform(new osg::Uniform("positionCount", 0));

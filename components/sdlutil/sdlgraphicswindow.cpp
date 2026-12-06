@@ -244,6 +244,9 @@ namespace SDLUtil
         if (!mRealized)
             return;
 
+#ifdef OPENMW_GL4ES_MANUAL_INIT
+        openmw_gl4es_before_swap();
+#endif
         SDL_GL_SwapWindow(mWindow);
     }
 

@@ -90,3 +90,9 @@ venv/
 ## operating system files
 .DS_Store
 Thumbs.db
+
+# Apple TV port: local build folders
+/build-tvos
+/build-tvos-sim
+/build-tvos*.noindex/
+*.before-*

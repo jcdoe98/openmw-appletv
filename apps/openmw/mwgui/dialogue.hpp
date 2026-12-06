@@ -224,6 +224,11 @@ namespace MWGui
         size_t mControllerFocus = 0;
         int mControllerChoice = -1;
 
+        // D-pad left moves from the topic list into the highlighted words of the latest reply
+        std::vector<std::pair<BookTypesetter::Style*, Link*>> mTextLinks;
+        int mControllerLink = -1; // -1: the topic list has the focus
+        void focusTextLink(int index);
+
         void updateTopicFormat();
     };
 }

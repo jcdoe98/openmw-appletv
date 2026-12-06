@@ -7,6 +7,8 @@
 #include <memory>
 #include <set>
 #include <string>
+
+#include <SDL_events.h>
 #include <vector>
 
 #include <MyGUI_KeyCode.h>
@@ -117,6 +119,12 @@ namespace MWBase
         /// @note This method will block until the video finishes playing
         /// (and will continually update the window while doing so)
         virtual void playVideo(std::string_view name, bool allowSkipping, bool overrideSounds = true) = 0;
+
+        /// Stops the video being played, if it may be skipped; false if there was nothing to skip
+        virtual bool skipVideo() = 0;
+
+        /// Gives a controller button to the game's on-screen keyboard while it's open; true if it took it
+        virtual bool onScreenKeyboardButton(const SDL_ControllerButtonEvent& arg) = 0;
 
         virtual void setNewGame(bool newgame) = 0;
 

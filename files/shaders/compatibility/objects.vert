@@ -83,7 +83,6 @@ uniform mat4 depthSpaceMatrix;
 uniform mat4 osg_ViewMatrixInverse;
 #endif
 
-uniform vec2 screenRes;
 
 centroid varying vec4 passColor;
 
@@ -111,7 +110,7 @@ void main(void)
 #endif
 
 #if @envMap || !PER_PIXEL_LIGHTING || @shadows_enabled
-    vec3 viewNormal = normalize(gl_NormalMatrix * passNormal);
+    vec3 viewNormal = normalToView(passNormal);
 #endif
 
 #if @envMap

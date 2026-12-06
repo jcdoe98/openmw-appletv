@@ -478,7 +478,7 @@ namespace MWGui
         {
             onBackClicked(mBackButton);
         }
-        else if (arg.button == SDL_CONTROLLER_BUTTON_X)
+        else if (arg.button == SDL_CONTROLLER_BUTTON_X || arg.button == SDL_CONTROLLER_BUTTON_A) // A accepts too, as everywhere else
         {
             onOkClicked(mOkButton);
         }

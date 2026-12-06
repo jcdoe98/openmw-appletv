@@ -1,5 +1,9 @@
 #include "bindingsmanager.hpp"
 
+#ifdef __APPLE__
+#include <TargetConditionals.h>
+#endif
+
 #include <filesystem>
 
 #include <MyGUI_EditBox.h>
@@ -373,7 +377,13 @@ namespace MWInput
         defaultButtonBindings[A_Journal] = SDL_CONTROLLER_BUTTON_LEFTSHOULDER;
         defaultButtonBindings[A_Rest] = SDL_CONTROLLER_BUTTON_RIGHTSHOULDER;
         defaultButtonBindings[A_TogglePOV] = SDL_CONTROLLER_BUTTON_RIGHTSTICK;
+#if TARGET_OS_TV
+        // B jumps, as on the original Xbox; clicking the touchpad opens the inventory (Back/Create is the console)
+        defaultButtonBindings[A_Jump] = SDL_CONTROLLER_BUTTON_B;
+        defaultButtonBindings[A_Inventory] = SDL_CONTROLLER_BUTTON_TOUCHPAD;
+#else
         defaultButtonBindings[A_Inventory] = SDL_CONTROLLER_BUTTON_B;
+#endif
         defaultButtonBindings[A_GameMenu] = SDL_CONTROLLER_BUTTON_START;
         defaultButtonBindings[A_QuickSave] = SDL_CONTROLLER_BUTTON_GUIDE;
 
@@ -383,7 +393,9 @@ namespace MWInput
         defaultAxisBindings[A_LookUpDown] = SDL_CONTROLLER_AXIS_RIGHTY;
         defaultAxisBindings[A_LookLeftRight] = SDL_CONTROLLER_AXIS_RIGHTX;
         defaultAxisBindings[A_Use] = SDL_CONTROLLER_AXIS_TRIGGERRIGHT;
+#if !TARGET_OS_TV
         defaultAxisBindings[A_Jump] = SDL_CONTROLLER_AXIS_TRIGGERLEFT;
+#endif
 
         for (int i = 0; i < A_Last; i++)
         {

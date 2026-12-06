@@ -30,4 +30,7 @@ layout(std430, binding = 5) restrict buffer lightIndexCounterSSBO {
     uint globalLightIndexCount;
 };
 
+#ifndef OPENMW_SUN_UNIFORM // declared once per shader: on GL ES the lighting code shares a source with fog.glsl
+#define OPENMW_SUN_UNIFORM
 uniform DirectionalLight sun;
+#endif

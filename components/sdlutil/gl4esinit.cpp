@@ -6,6 +6,8 @@
 // For glHint
 #include <GL/gl.h>
 
+#include <SDL_syswm.h>
+
 extern "C"
 {
 
@@ -26,10 +28,29 @@ extern "C"
         set_getmainfbsize(openmw_gl4es_GetMainFBSize);
         initialize_gl4es();
 
+#ifdef SDL_VIDEO_DRIVER_UIKIT
+        // On iOS and tvOS the screen is SDL's own framebuffer object, not framebuffer 0
+        SDL_SysWMinfo info;
+        SDL_VERSION(&info.version);
+        if (SDL_GetWindowWMInfo(window, &info) && info.subsystem == SDL_SYSWM_UIKIT)
+        {
+            set_screen_fbo(info.info.uikit.framebuffer);
+            set_screen_renderbuffer(info.info.uikit.colorbuffer);
+        }
+#endif
+
         // merge glBegin/glEnd in beams and console
         glHint(GL_BEGINEND_HINT_GL4ES, 1);
         // dxt unpacked to 16-bit looks ugly
         glHint(GL_AVOID16BITS_HINT_GL4ES, 1);
+    }
+
+    void openmw_gl4es_before_swap()
+    {
+#ifdef SDL_VIDEO_DRIVER_UIKIT
+        // UIKit presents whichever renderbuffer is bound
+        bind_screen_renderbuffer();
+#endif
     }
 
 } // extern "C"

@@ -8,8 +8,8 @@ varying vec2 diffuseMapUV;
 varying float alphaPassthrough;
 
 uniform bool useTreeAnim;
-uniform bool useDiffuseMapForShadowAlpha = true;
-uniform bool alphaTestShadows = true;
+uniform bool useDiffuseMapForShadowAlpha; // GL ES allows no uniform initializers (OpenMW MR 3948); both are set from code
+uniform bool alphaTestShadows;
 uniform float alpha;
 uniform float actorFade;
 uniform mat4 texMat0;

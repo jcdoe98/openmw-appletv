@@ -26,7 +26,7 @@ vec3 sampleSkyColor(vec2 uv)
 }
 #endif
 
-uniform sampler2D opaqueDepthTex;
+uniform highp sampler2D opaqueDepthTex; // highp: GL ES samplers default to lowp (16-bit on Apple), too coarse for depth (as the OpenMW Android port does)
 uniform sampler2D opaqueColorTex;
 
 vec4 sampleOpaqueDepthTex(vec2 uv)

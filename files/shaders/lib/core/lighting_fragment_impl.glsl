@@ -10,9 +10,12 @@
 
 #include "lib/light/util.glsl"
 
+#if @lightingMethodClustered
+// only used by clustered lighting (not on GL ES), where the main shaders already declare near and screenRes
 uniform float near;
 uniform vec2 screenRes;
 uniform vec3 gridSize;
+#endif
 
 void doLighting(vec2 screenCoord, vec3 viewPos, vec3 viewNormal, float shininess, float shadowing, out vec3 diffuseLight, out vec3 ambientLight, out vec3 specularLight) {
     vec3 viewDir = normalize(viewPos);

@@ -13,6 +13,10 @@
 #include <components/vfs/manager.hpp>
 #include <components/vfs/pathutil.hpp>
 
+#if defined(__APPLE__)
+#include <TargetConditionals.h>
+#endif
+
 namespace
 {
     constexpr VFS::Path::NormalizedView textures("textures");
@@ -20,6 +24,9 @@ namespace
     constexpr VFS::Path::NormalizedView icons("icons");
     constexpr VFS::Path::NormalizedView materials("materials");
     constexpr VFS::Path::ExtensionView dds("dds");
+#if defined(__APPLE__) && TARGET_OS_TV
+    constexpr VFS::Path::ExtensionView ktx("ktx");
+#endif
     constexpr VFS::Path::ExtensionView kf("kf");
     constexpr VFS::Path::ExtensionView nif("nif");
     constexpr VFS::Path::ExtensionView mp3("mp3");
@@ -137,6 +144,14 @@ VFS::Path::Normalized Misc::ResourceHelpers::correctResourcePath(
 VFS::Path::Normalized Misc::ResourceHelpers::correctTexturePath(
     VFS::Path::NormalizedView resPath, const VFS::Manager& vfs)
 {
+#if defined(__APPLE__) && TARGET_OS_TV
+    // a .ktx (ASTC, which the Apple TV GPU reads natively) wins over the .dds/.tga it was converted from
+    {
+        VFS::Path::Normalized ktxPath = correctResourcePath({ { textures, bookart } }, resPath, vfs, ktx);
+        if (Misc::getFileExtension(ktxPath.value()) == "ktx" && vfs.exists(ktxPath))
+            return ktxPath;
+    }
+#endif
     return correctResourcePath({ { textures, bookart } }, resPath, vfs, dds);
 }
 

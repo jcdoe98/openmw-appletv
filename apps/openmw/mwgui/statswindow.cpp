@@ -87,6 +87,7 @@ namespace MWGui
             mControllerButtons.mLStick = "#{Interface:Mouse}";
             mControllerButtons.mRStick = "#{Interface:ScrollDown}";
             mControllerButtons.mB = "#{Interface:Back}";
+            mControllerButtons.mDpad = "Move"; // tvOS port: D-pad focus with descriptions
         }
 
         onWindowResize(t);
@@ -736,7 +737,15 @@ namespace MWGui
     bool StatsWindow::onControllerButtonEvent(const SDL_ControllerButtonEvent& arg)
     {
         if (arg.button == SDL_CONTROLLER_BUTTON_B)
+        {
             MWBase::Environment::get().getWindowManager()->exitCurrentGuiMode();
+            return true;
+        }
+        if (!mControllerNav)
+            mControllerNav = std::make_unique<ControllerNavigator>(mMainWidget,
+                [this](std::vector<MyGUI::Widget*>& out) { ControllerNavigator::collectTooltips(mMainWidget, out); });
+        if (arg.button != SDL_CONTROLLER_BUTTON_A)
+            mControllerNav->onButton(arg);
 
         return true;
     }
@@ -760,6 +769,9 @@ namespace MWGui
             if (active)
                 onWindowResize(window);
         }
+
+        if (mControllerNav)
+            mControllerNav->clear();
 
         WindowBase::setActiveControllerWindow(active);
     }

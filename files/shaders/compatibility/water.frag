@@ -206,10 +206,10 @@ void main(void)
     rawRefraction = refraction;
 
     // brighten up the refraction underwater
-    if (cameraPos.z < 0)
+    if (cameraPos.z < 0.0) // GL ES has no float < int
         refraction = clamp(refraction * 1.5, 0.0, 1.0);
 
-    if (cameraPos.z >= 0)
+    if (cameraPos.z >= 0.0) // GL ES has no float >= int
     {
         vec3 deepWaterColor = waterColor * fogScale + fogOffset;
         if (!hasOpaqueGeometry(refractionCoords))

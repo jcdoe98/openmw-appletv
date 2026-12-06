@@ -22,7 +22,10 @@ uniform bool waterEnabled;
 uniform bool waterSurface;
 uniform bool isReflection;
 uniform mat4 osg_ViewMatrixInverse;
+#ifndef OPENMW_SUN_UNIFORM // declared once per shader: on GL ES the lighting code shares a source with fog.glsl
+#define OPENMW_SUN_UNIFORM
 uniform DirectionalLight sun;
+#endif
 
 const vec3 WATER_COLOR = vec3(0.090195, 0.115685, 0.12745);
 

@@ -51,4 +51,7 @@ vec4 lcalcSpecular(int lightIndex)
     return LightBuffer[lightIndex][3];
 }
 
+#ifndef OPENMW_SUN_UNIFORM // declared once per shader: on GL ES the lighting code shares a source with fog.glsl
+#define OPENMW_SUN_UNIFORM
 uniform DirectionalLight sun;
+#endif

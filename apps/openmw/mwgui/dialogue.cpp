@@ -201,6 +201,12 @@ namespace MWGui
 
     // --------------------------------------------------------------------------------------------------
 
+    namespace
+    {
+        // while DialogueWindow::updateHistory writes the history: the highlighted words of the latest reply with any
+        std::vector<std::pair<BookTypesetter::Style*, Link*>>* sTextLinks = nullptr;
+    }
+
     Response::Response(std::string_view text, std::string_view title, bool needMargin)
         : mTitle(title)
         , mNeedMargin(needMargin)
@@ -259,6 +265,8 @@ namespace MWGui
 
         BookTypesetter::Style* textStyle = typesetter->createStyle({}, colors.normal, false);
 
+        if (sTextLinks && !tokens.empty())
+            sTextLinks->clear();
         size_t i = 0;
         for (const Token& token : tokens)
         {
@@ -266,9 +274,14 @@ namespace MWGui
                 typesetter->write(textStyle, i, token.mStart);
 
             auto id = reinterpret_cast<TypesetBook::InteractiveId>(token.mTopic);
+            // with controller menus the D-pad focus shows as the hover colour, which is too close to the link blue
+            const MyGUI::Colour& over
+                = Settings::gui().mControllerMenus ? MyGUI::Colour::White : colors.linkOver;
             BookTypesetter::Style* linkStyle
-                = typesetter->createHotStyle(textStyle, colors.link, colors.linkOver, colors.linkPressed, id);
+                = typesetter->createHotStyle(textStyle, colors.link, over, colors.linkPressed, id);
             typesetter->write(linkStyle, token.mStart, token.mEnd);
+            if (sTextLinks)
+                sTextLinks->emplace_back(linkStyle, token.mTopic);
             i = token.mEnd;
         }
 
@@ -354,6 +367,7 @@ namespace MWGui
         mControllerScrollWidget = mHistory->getParent();
         mControllerButtons.mA = "#{Interface:Ask}";
         mControllerButtons.mB = "#{Interface:Goodbye}";
+        mControllerButtons.mDpad = "Topics / Text"; // tvOS port: left goes into the highlighted words
         mControllerButtons.mRStick = "#{Interface:ScrollUp}";
     }
 
@@ -662,8 +676,15 @@ namespace MWGui
         std::shared_ptr<BookTypesetter> typesetter
             = BookTypesetter::create(mHistory->getWidth(), std::numeric_limits<int>::max());
 
+        const bool wasInText = mControllerLink >= 0;
+        mTextLinks.clear();
+        mControllerLink = -1;
+        sTextLinks = &mTextLinks;
         for (const auto& text : mHistoryContents)
             text->write(typesetter, mKeywordSearch, mTopicLinks);
+        sTextLinks = nullptr;
+        if (wasInText && Settings::gui().mControllerMenus)
+            setControllerFocus(mControllerFocus, true);
 
         BookTypesetter::Style* body = typesetter->createStyle({}, MyGUI::Colour::White, false);
 
@@ -930,8 +951,49 @@ namespace MWGui
         }
     }
 
+    void DialogueWindow::focusTextLink(int index)
+    {
+        if (index < 0 || index >= static_cast<int>(mTextLinks.size()))
+        {
+            // back to the topic list
+            mControllerLink = -1;
+            mHistory->setFocusItem(nullptr);
+            setControllerFocus(mControllerFocus, true);
+            return;
+        }
+        if (mControllerLink < 0)
+            setControllerFocus(mControllerFocus, false);
+        mControllerLink = index;
+        mHistory->setFocusItem(mTextLinks[index].first);
+    }
+
     bool DialogueWindow::onControllerButtonEvent(const SDL_ControllerButtonEvent& arg)
     {
+        if (mChoices.empty() && mControllerLink >= 0)
+        {
+            // in the reply text: left/up and right/down step through the highlighted words, A asks about one,
+            // B or stepping past the last word goes back to the topic list
+            if (arg.button == SDL_CONTROLLER_BUTTON_A)
+            {
+                Link* link = mTextLinks[mControllerLink].second;
+                focusTextLink(-1);
+                MWBase::Environment::get().getWindowManager()->playSound(ESM::RefId::stringRefId("Menu Click"));
+                link->activated();
+            }
+            else if (arg.button == SDL_CONTROLLER_BUTTON_B)
+                focusTextLink(-1);
+            else if (arg.button == SDL_CONTROLLER_BUTTON_DPAD_LEFT || arg.button == SDL_CONTROLLER_BUTTON_DPAD_UP)
+                focusTextLink(std::max(0, mControllerLink - 1));
+            else if (arg.button == SDL_CONTROLLER_BUTTON_DPAD_RIGHT || arg.button == SDL_CONTROLLER_BUTTON_DPAD_DOWN)
+                focusTextLink(mControllerLink + 1);
+            return true;
+        }
+        if (mChoices.empty() && arg.button == SDL_CONTROLLER_BUTTON_DPAD_LEFT && !mTextLinks.empty())
+        {
+            focusTextLink(0);
+            return true;
+        }
+
         if (arg.button == SDL_CONTROLLER_BUTTON_A)
         {
             if (mChoices.size() > 0)

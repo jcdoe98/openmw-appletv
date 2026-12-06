@@ -22,6 +22,8 @@
 #include <components/misc/algorithm.hpp>
 #include <components/settings/values.hpp>
 
+#include <osg/Hint>
+
 #include "../mwbase/dialoguemanager.hpp"
 #include "../mwbase/environment.hpp"
 #include "../mwbase/inputmanager.hpp"
@@ -339,6 +341,8 @@ void MWState::StateManager::saveGame(std::string_view description, const Slot* s
 
         Settings::saves().mCharacter.set(Files::pathToUnicodeString(slot->mPath.parent_path().filename()));
         mLastSavegame = slot->mPath;
+
+        osg::Hint::GL4ES_SavePSA();
 
         const auto finish = std::chrono::steady_clock::now();
 

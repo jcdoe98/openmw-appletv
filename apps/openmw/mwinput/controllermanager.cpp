@@ -1,5 +1,14 @@
 #include "controllermanager.hpp"
 
+#ifdef __APPLE__
+#include <TargetConditionals.h>
+#endif
+
+#include <fstream>
+#include <sstream>
+#include <string>
+#include <vector>
+
 #include <MyGUI_Button.h>
 #include <MyGUI_InputManager.h>
 
@@ -84,8 +93,150 @@ namespace MWInput
         mBindingsManager->setJoystickDeadZone(Settings::input().mJoystickDeadZone);
     }
 
+#if TARGET_OS_SIMULATOR
+    // Simulator-only test hook: OPENMW_TEST_INPUT=<file> plays controller presses so menus can be tested without a
+    // person. One step per line: "<seconds to wait> <button name>" (SDL names: a b x y back start leftshoulder
+    // rightshoulder dpup dpdown dpleft dpright leftstick rightstick touchpad), "<s> hold <button> <seconds>",
+    // "<s> axis <name> <value>" (leftx lefty rightx righty lefttrigger righttrigger, -32768..32767), "<s> log <text>",
+    // "<s> waitgui" (wait for a menu to open, then <s> seconds).
+    namespace
+    {
+        struct TestStep
+        {
+            float mWait;
+            std::string mKind, mArg;
+            float mValue = 0.f;
+        };
+        void pushButton(SDL_GameControllerButton b, bool down)
+        {
+            SDL_Event e{};
+            e.type = down ? SDL_CONTROLLERBUTTONDOWN : SDL_CONTROLLERBUTTONUP;
+            e.cbutton.button = static_cast<Uint8>(b);
+            e.cbutton.state = down ? SDL_PRESSED : SDL_RELEASED;
+            SDL_PushEvent(&e);
+        }
+        void runTestInput(float dt)
+        {
+            static std::vector<TestStep> steps;
+            static size_t next = 0;
+            static float timer = 0.f;
+            static bool loaded = false;
+            static std::vector<std::pair<float, SDL_GameControllerButton>> releases;
+            if (!loaded)
+            {
+                loaded = true;
+                const char* path = getenv("OPENMW_TEST_INPUT");
+                if (!path)
+                    return;
+                std::ifstream in(path);
+                std::string line;
+                while (std::getline(in, line))
+                {
+                    std::istringstream ls(line);
+                    TestStep s;
+                    if (!(ls >> s.mWait >> s.mKind) || s.mKind.empty() || s.mKind[0] == '#')
+                        continue;
+                    if (s.mKind == "hold" || s.mKind == "axis")
+                        ls >> s.mArg >> s.mValue;
+                    else if (s.mKind == "log")
+                        std::getline(ls, s.mArg);
+                    steps.push_back(s);
+                }
+                Log(Debug::Info) << "TESTINPUT loaded " << steps.size() << " steps from " << path;
+            }
+            for (auto it = releases.begin(); it != releases.end();)
+            {
+                it->first -= dt;
+                if (it->first <= 0)
+                {
+                    pushButton(it->second, false);
+                    it = releases.erase(it);
+                }
+                else
+                    ++it;
+            }
+            if (next >= steps.size())
+                return;
+            if (steps[next].mKind == "waitgui")
+            {
+                // wait until a menu is open, then this step's seconds more
+                if (!MWBase::Environment::get().getWindowManager()->isGuiMode())
+                {
+                    timer = 0.f;
+                    return;
+                }
+            }
+            timer += dt;
+            if (timer < steps[next].mWait)
+                return;
+            timer = 0.f;
+            const TestStep& s = steps[next++];
+            Log(Debug::Info) << "TESTINPUT step " << next << ": " << s.mKind << " " << s.mArg;
+            if (s.mKind == "log" || s.mKind == "waitgui")
+                return;
+            if (s.mKind == "axis")
+            {
+                SDL_Event e{};
+                e.type = SDL_CONTROLLERAXISMOTION;
+                e.caxis.axis = static_cast<Uint8>(SDL_GameControllerGetAxisFromString(s.mArg.c_str()));
+                e.caxis.value = static_cast<Sint16>(s.mValue);
+                SDL_PushEvent(&e);
+                return;
+            }
+            const std::string name = s.mKind == "hold" ? s.mArg : s.mKind;
+            const SDL_GameControllerButton b = SDL_GameControllerGetButtonFromString(name.c_str());
+            if (b == SDL_CONTROLLER_BUTTON_INVALID)
+            {
+                Log(Debug::Error) << "TESTINPUT unknown button " << name;
+                return;
+            }
+            pushButton(b, true);
+            releases.emplace_back(s.mKind == "hold" ? s.mValue : 0.05f, b);
+        }
+    }
+#endif
+
     void ControllerManager::update(float dt)
     {
+#if TARGET_OS_SIMULATOR
+        runTestInput(dt);
+#endif
+
+        // D-pad repeat for menus (upstream MR !5055)
+        if (MWBase::Environment::get().getWindowManager()->isGuiMode()
+            && mDPadRepeatState.mHeldButton != SDL_CONTROLLER_BUTTON_INVALID && Settings::input().mEnableController)
+        {
+            mDPadRepeatState.mRepeatTimer += dt;
+            bool shouldRepeat = false;
+            if (!mDPadRepeatState.mInitialDelayPassed)
+            {
+                if (mDPadRepeatState.mRepeatTimer >= DPAD_REPEAT_INITIAL_DELAY)
+                {
+                    mDPadRepeatState.mInitialDelayPassed = true;
+                    mDPadRepeatState.mRepeatTimer = 0.0f;
+                    shouldRepeat = true;
+                }
+            }
+            else if (mDPadRepeatState.mRepeatTimer >= DPAD_REPEAT_INTERVAL)
+            {
+                mDPadRepeatState.mRepeatTimer = 0.0f;
+                shouldRepeat = true;
+            }
+            if (shouldRepeat)
+            {
+                SDL_ControllerButtonEvent repeatEvent{};
+                repeatEvent.type = SDL_CONTROLLERBUTTONDOWN;
+                repeatEvent.timestamp = SDL_GetTicks();
+                repeatEvent.which = mDPadRepeatState.mDeviceID;
+                repeatEvent.button = static_cast<Uint8>(mDPadRepeatState.mHeldButton);
+                repeatEvent.state = SDL_PRESSED;
+                gamepadToGuiControl(repeatEvent);
+            }
+        }
+        else if (!MWBase::Environment::get().getWindowManager()->isGuiMode())
+        {
+            mDPadRepeatState = DPadRepeatState();
+        }
         if (mGuiCursorEnabled && !(mJoystickLastUsed && !mGamepadGuiCursorEnabled))
         {
             float xAxis = mBindingsManager->getActionValue(A_MoveLeftRight) * 2.0f - 1.0f;
@@ -134,8 +285,40 @@ namespace MWInput
             { MWBase::LuaManager::InputEvent::ControllerPressed, arg.button });
 
         mJoystickLastUsed = true;
+
+        // a controller can skip videos too, like Escape on a keyboard
+        if ((arg.button == SDL_CONTROLLER_BUTTON_A || arg.button == SDL_CONTROLLER_BUTTON_B
+                || arg.button == SDL_CONTROLLER_BUTTON_START)
+            && MWBase::Environment::get().getWindowManager()->skipVideo())
+            return;
+
+#if TARGET_OS_TV
+        // Create (Back) did nothing useful on the TV: it was the console key, a developer tool hidden in the
+        // shareable build (user, 2026-12-04). The simulator keeps it for testing.
+        if (arg.button == SDL_CONTROLLER_BUTTON_BACK)
+        {
+#if TARGET_OS_SIMULATOR
+            if (!MyGUI::InputManager::getInstance().isModalAny())
+                MWBase::Environment::get().getWindowManager()->toggleConsole();
+#endif
+            return;
+        }
+#endif
+
+        // the game's on-screen keyboard, while it's open, has every button
+        if (MWBase::Environment::get().getWindowManager()->onScreenKeyboardButton(arg))
+            return;
+
         if (MWBase::Environment::get().getWindowManager()->isGuiMode())
         {
+            if (isDPadButton(static_cast<SDL_GameControllerButton>(arg.button)))
+            {
+                mDPadRepeatState.mHeldButton = static_cast<SDL_GameControllerButton>(arg.button);
+                mDPadRepeatState.mDeviceID = deviceID;
+                mDPadRepeatState.mRepeatTimer = 0.0f;
+                mDPadRepeatState.mInitialDelayPassed = false;
+            }
+
             if (gamepadToGuiControl(arg))
                 return;
 
@@ -183,6 +366,9 @@ namespace MWInput
             MWBase::Environment::get().getLuaManager()->inputEvent(
                 { MWBase::LuaManager::InputEvent::ControllerReleased, arg.button });
         }
+
+        if (mDPadRepeatState.mHeldButton == static_cast<SDL_GameControllerButton>(arg.button))
+            mDPadRepeatState = DPadRepeatState();
 
         if (!Settings::input().mEnableController || MWBase::Environment::get().getInputManager()->controlsDisabled())
             return;
@@ -613,5 +799,11 @@ namespace MWInput
     void ControllerManager::touchpadReleased(int deviceId, const SDLUtil::TouchEvent& arg)
     {
         MWBase::Environment::get().getLuaManager()->inputEvent({ MWBase::LuaManager::InputEvent::TouchReleased, arg });
+    }
+
+    bool ControllerManager::isDPadButton(SDL_GameControllerButton button) const
+    {
+        return button == SDL_CONTROLLER_BUTTON_DPAD_UP || button == SDL_CONTROLLER_BUTTON_DPAD_DOWN
+            || button == SDL_CONTROLLER_BUTTON_DPAD_LEFT || button == SDL_CONTROLLER_BUTTON_DPAD_RIGHT;
     }
 }

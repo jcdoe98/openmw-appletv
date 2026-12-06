@@ -234,12 +234,55 @@ int runApplication(int argc, char* argv[])
     return 0;
 }
 
-#ifdef ANDROID
+#if defined(__APPLE__)
+#include <TargetConditionals.h>
+#endif
+
+#if TARGET_OS_TV
+#include "tvos/gamedata.hpp"
+#include "tvos/savesync.hpp"
+#endif
+
+#if defined(ANDROID) || TARGET_OS_TV
+// SDL owns main() here and runs the game from it
 extern "C" int SDL_main(int argc, char** argv)
 #else
 int main(int argc, char** argv)
 #endif
 {
+#if TARGET_OS_TV
+    // gl4es translates to GL ES 2 calls, on a GL ES 3.0 context for its depth-stencil textures and higher limits;
+    // the Siri Remote isn't a game controller
+    setenv("OPENMW_GLES_VERSION", "30", 0); // upstream's name for ES 3.0 (!5544)
+    setenv("LIBGL_ES", "2", 0);
+    setenv("SDL_TV_REMOTE_AS_JOYSTICK", "0", 0);
+
+    // the app's folders move with every reinstall: work from its cache folder so test files can use plain names
+    if (const char* home = getenv("HOME"))
+    {
+        std::error_code ec;
+        const std::filesystem::path cache = std::filesystem::path(home) / "Library/Caches/openmw";
+        std::filesystem::create_directories(cache, ec);
+        std::filesystem::current_path(cache, ec);
+
+        // gl4es (sisah2's OpenMW fork, as used by the Android port) keeps its precompiled shader archive here; the
+        // Android app sets this variable to its user files folder
+        setenv("OPENMW_USER_FILE_STORAGE", (cache.string() + "/").c_str(), 0);
+
+        // before anything reads them: bring saves and settings in step with the Mac's copies
+        // (not for test runs in the simulator, whose settings would replace the TV's)
+        if (!getenv("OPENMW_NO_SYNC"))
+        {
+            TVOS::startSaveSync("openmw", (cache / "data/saves").string());
+            TVOS::startSaveSync("openmw-config", (cache / "config").string());
+        }
+
+        // the shareable build carries no game: copy the player's own from their game server (after the settings
+        // sync, so this build's openmw.cfg is the one that stays)
+        if (!TVOS::hasBundledGameData())
+            TVOS::ensureGameData("openmw", (cache / "gamedata").string(), (cache / "config/openmw.cfg").string());
+    }
+#endif
     return Debug::wrapApplication(&runApplication, argc, argv, "OpenMW");
 }
 

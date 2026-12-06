@@ -8,6 +8,8 @@
 //
 // GL4ES can then query the context for features and extensions.
 extern "C" void openmw_gl4es_init(SDL_Window* window);
+// call before swapping buffers
+extern "C" void openmw_gl4es_before_swap();
 
 #endif // OPENMW_GL4ES_MANUAL_INIT
 #endif // OPENMW_COMPONENTS_SDLUTIL_GL4ESINIT_H

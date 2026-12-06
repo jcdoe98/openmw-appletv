@@ -398,7 +398,8 @@ if(WIN32)
         windowscrashmonitor
         windowscrashshm
     )
-elseif(NOT ANDROID)
+elseif(NOT ANDROID AND NOT CMAKE_SYSTEM_NAME STREQUAL "tvOS")
+    # tvOS has no fork or ptrace for the crash catcher; the system writes crash reports there
     add_component_dir (crashcatcher
         crashcatcher
     )

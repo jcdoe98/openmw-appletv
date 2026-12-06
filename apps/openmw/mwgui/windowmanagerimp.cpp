@@ -26,6 +26,10 @@
 
 #include <components/debug/debuglog.hpp>
 
+#ifdef __APPLE__
+#include <TargetConditionals.h>
+#endif
+
 #include <components/esm3/esmreader.hpp>
 #include <components/esm3/esmwriter.hpp>
 
@@ -127,6 +131,9 @@
 #include "trainingwindow.hpp"
 #include "travelwindow.hpp"
 #include "videowidget.hpp"
+#include "onscreenkeyboard.hpp"
+
+#include <components/widgets/numericeditbox.hpp>
 #include "waitdialog.hpp"
 
 namespace MWGui
@@ -1939,9 +1946,22 @@ namespace MWGui
         // has also been renamed to SDL_TextInputActive() and returns bool instead
         // of SDL_bool.
 
+#if defined(__APPLE__) && TARGET_OS_TV
+        // the system keyboard would take over the screen: type with the game's own one
+        if (!mOnScreenKeyboard)
+            mOnScreenKeyboard = std::make_unique<OnScreenKeyboard>();
+        // number boxes (barter price, item count, potion count) are set with the D-pad, not typed: no keyboard
+        if (capturesInput && !widget->castType<Gui::NumericEditBox>(false))
+            mOnScreenKeyboard->open(widget->castType<MyGUI::EditBox>(false));
+        else
+            mOnScreenKeyboard->close();
+        return;
+#endif
+
         const bool inputActive = SDL_IsTextInputActive() == SDL_TRUE;
         if (capturesInput == inputActive)
             return;
+
 
         if (capturesInput)
             SDL_StartTextInput();
@@ -2147,6 +2167,7 @@ namespace MWGui
 
         mVideoWidget->eventKeyButtonPressed.clear();
         mVideoBackground->eventKeyButtonPressed.clear();
+        mVideoSkippable = allowSkipping;
         if (allowSkipping)
         {
             mVideoWidget->eventKeyButtonPressed += MyGUI::newDelegate(this, &WindowManager::onVideoKeyPressed);
@@ -2207,6 +2228,7 @@ namespace MWGui
             frameRateLimiter.limit();
         }
         mVideoWidget->stop();
+        mVideoSkippable = false;
 
         MWBase::Environment::get().getSoundManager()->resumeSounds(MWSound::VideoPlayback);
 
@@ -2278,6 +2300,19 @@ namespace MWGui
         }
         else
             mKeyboardNavigation->setModalWindow(mCurrentModals.back()->mMainWidget);
+    }
+
+    bool WindowManager::onScreenKeyboardButton(const SDL_ControllerButtonEvent& arg)
+    {
+        return mOnScreenKeyboard && mOnScreenKeyboard->onControllerButton(arg);
+    }
+
+    bool WindowManager::skipVideo()
+    {
+        if (!mVideoSkippable)
+            return false;
+        mVideoWidget->stop();
+        return true;
     }
 
     void WindowManager::onVideoKeyPressed(MyGUI::Widget* /*sender*/, MyGUI::KeyCode key, MyGUI::Char value)

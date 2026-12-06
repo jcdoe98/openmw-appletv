@@ -42,6 +42,10 @@
 
 #include <SDL_messagebox.h>
 
+#include <osgViewer/Viewer>
+
+extern osg::ref_ptr<osgViewer::Viewer> g_viewer;
+
 namespace Debug
 {
 #ifdef _WIN32
@@ -482,6 +486,8 @@ namespace Debug
         }
         catch (const std::exception& e)
         {
+            g_viewer.release();
+
 #if (defined(__APPLE__) || defined(__linux) || defined(__unix) || defined(__posix))
             if (!isatty(fileno(stdin)))
 #endif

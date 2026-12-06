@@ -3,6 +3,10 @@
 
 #include "statswatcher.hpp"
 #include "windowpinnablebase.hpp"
+
+#include <memory>
+
+#include "controllernav.hpp"
 #include <components/esm/attr.hpp>
 #include <components/esm/refid.hpp>
 
@@ -54,6 +58,9 @@ namespace MWGui
     protected:
         bool onControllerButtonEvent(const SDL_ControllerButtonEvent& arg) override;
         void setActiveControllerWindow(bool active) override;
+
+        // tvOS port: the D-pad walks the stats and shows each one's description
+        std::unique_ptr<ControllerNavigator> mControllerNav;
 
     private:
         void addSkills(const std::vector<ESM::RefId>& skills, const std::string& titleId,

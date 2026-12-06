@@ -10,9 +10,11 @@
 
 #include "lib/light/util.glsl"
 
+#if @lightingMethodClustered
+// screenRes comes from lib/core/vertex.h.glsl; these are only used by clustered lighting (not on GL ES)
 uniform float near;
-uniform vec2 screenRes;
 uniform vec3 gridSize;
+#endif
 
 void directionalLighting(vec3 viewDir, vec3 viewNormal, float shininess, out vec3 diffuseLight, out vec3 ambientLight, out vec3 specularLight)
 {

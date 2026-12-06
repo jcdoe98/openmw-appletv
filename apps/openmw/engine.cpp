@@ -1,5 +1,14 @@
 #include "engine.hpp"
 
+#ifdef __APPLE__
+#include <TargetConditionals.h>
+#endif
+#if TARGET_OS_TV
+#include <mach/mach.h>
+#include <os/proc.h>
+#include <malloc/malloc.h>
+#endif
+
 #include <cerrno>
 #include <chrono>
 #include <future>
@@ -221,6 +230,61 @@ bool OMW::Engine::frame(unsigned frameNumber, float frametime)
     Misc::FrameStats& frameStats = *mFrameStats;
 
     mEnvironment.setFrameDuration(frametime);
+
+#if TARGET_OS_TV
+    // tvOS ends apps that outgrow their memory limit without warning: log how close this one is
+    static auto lastMemoryLog = std::chrono::steady_clock::now();
+    static unsigned framesSinceLog = 0;
+    ++framesSinceLog;
+    const auto now = std::chrono::steady_clock::now();
+    if (now - lastMemoryLog > std::chrono::seconds(10))
+    {
+        const float seconds = std::chrono::duration<float>(now - lastMemoryLog).count();
+        lastMemoryLog = now;
+        task_vm_info_data_t vmInfo;
+        mach_msg_type_number_t count = TASK_VM_INFO_COUNT;
+        // malloc in use = what the game holds; malloc kept = dirty malloc pages minus that, i.e. freed memory the
+        // allocator hasn't given back (fragmentation, vmmap's "DIRTY+SWAP FRAG SIZE")
+        malloc_statistics_t mallocStats{};
+        malloc_zone_statistics(nullptr, &mallocStats);
+        uint64_t mallocDirty = 0;
+        uint64_t acceleratorDirty = 0; // GPU memory (textures, buffers) as vmmap's IOAccelerator
+        uint64_t surfaceDirty = 0; // IOSurface (drawables)
+        vm_address_t address = 0;
+        while (true)
+        {
+            vm_size_t size = 0;
+            vm_region_extended_info_data_t info;
+            mach_msg_type_number_t infoCount = VM_REGION_EXTENDED_INFO_COUNT;
+            mach_port_t objectName = MACH_PORT_NULL;
+            if (vm_region_64(mach_task_self(), &address, &size, VM_REGION_EXTENDED_INFO,
+                    reinterpret_cast<vm_region_info_t>(&info), &infoCount, &objectName)
+                != KERN_SUCCESS)
+                break;
+            const uint64_t dirty = static_cast<uint64_t>(info.pages_dirtied + info.pages_swapped_out) * vm_page_size;
+            if (info.user_tag >= VM_MEMORY_MALLOC && info.user_tag <= VM_MEMORY_MALLOC_PROB_GUARD)
+                mallocDirty += dirty;
+            else if (info.user_tag == VM_MEMORY_IOACCELERATOR)
+                acceleratorDirty += dirty;
+            else if (info.user_tag == VM_MEMORY_IOSURFACE)
+                surfaceDirty += dirty;
+            address += size;
+        }
+        const uint64_t mallocKept = mallocDirty > mallocStats.size_in_use ? mallocDirty - mallocStats.size_in_use : 0;
+        if (task_info(mach_task_self(), TASK_VM_INFO, reinterpret_cast<task_info_t>(&vmInfo), &count) == KERN_SUCCESS)
+            Log(Debug::Info) << std::dec << "Memory: footprint " << vmInfo.phys_footprint / (1024 * 1024) << " MB, "
+                             << os_proc_available_memory() / (1024 * 1024) << " MB more allowed; "
+                             << static_cast<int>(framesSinceLog / seconds) << " fps; malloc in use "
+                             << mallocStats.size_in_use / (1024 * 1024) << " MB, kept "
+                             << mallocKept / (1024 * 1024) << " MB; graphics "
+                             << (vmInfo.ledger_tag_graphics_footprint + vmInfo.ledger_tag_graphics_footprint_compressed)
+                    / (1024 * 1024)
+                             << " MB (IOAccelerator " << acceleratorDirty / (1024 * 1024) << ", IOSurface "
+                             << surfaceDirty / (1024 * 1024) << "); internal " << vmInfo.internal / (1024 * 1024)
+                             << " MB, compressed " << vmInfo.compressed / (1024 * 1024) << " MB";
+        framesSinceLog = 0;
+    }
+#endif
 
     try
     {
@@ -521,6 +585,9 @@ void OMW::Engine::setSkipMenu(bool skipMenu, bool newGame)
     mNewGame = newGame;
 }
 
+// To share the viewer with Android interfaces
+osg::ref_ptr<osgViewer::Viewer> g_viewer;
+
 void OMW::Engine::createWindow()
 {
     const int screen = Settings::video().mScreen;
@@ -540,7 +607,12 @@ void OMW::Engine::createWindow()
         posY = SDL_WINDOWPOS_UNDEFINED_DISPLAY(screen);
     }
 
+#if TARGET_OS_TV
+    // render at 1080p and let the TV upscale: a 4K drawable is four times the pixels for every frame and render target
+    Uint32 flags = SDL_WINDOW_OPENGL | SDL_WINDOW_SHOWN | SDL_WINDOW_RESIZABLE;
+#else
     Uint32 flags = SDL_WINDOW_OPENGL | SDL_WINDOW_SHOWN | SDL_WINDOW_RESIZABLE | SDL_WINDOW_ALLOW_HIGHDPI;
+#endif
     if (windowMode == Settings::WindowMode::Fullscreen)
         flags |= SDL_WINDOW_FULLSCREEN;
     else if (windowMode == Settings::WindowMode::WindowedFullscreen)
@@ -560,6 +632,19 @@ void OMW::Engine::createWindow()
     checkSDLError(SDL_GL_SetAttribute(SDL_GL_BLUE_SIZE, 8));
     checkSDLError(SDL_GL_SetAttribute(SDL_GL_ALPHA_SIZE, 0));
     checkSDLError(SDL_GL_SetAttribute(SDL_GL_DEPTH_SIZE, 24));
+#ifdef OPENMW_GL4ES_MANUAL_INIT
+    // Where SDL also offers desktop GL (macOS with ANGLE), the window must be made for GL ES from the start;
+    // GraphicsWindowSDL2 sets the same version again for the context
+    checkSDLError(SDL_GL_SetAttribute(SDL_GL_CONTEXT_PROFILE_MASK, SDL_GL_CONTEXT_PROFILE_ES));
+    {
+        const char* ver = getenv("OPENMW_GLES_VERSION");
+        const bool es2 = ver && strcmp(ver, "2") == 0;
+        const bool es3 = ver && strcmp(ver, "3") == 0;
+        const bool es30 = ver && strcmp(ver, "3.0") == 0;
+        checkSDLError(SDL_GL_SetAttribute(SDL_GL_CONTEXT_MAJOR_VERSION, es3 || es30 ? 3 : es2 ? 2 : 1));
+        checkSDLError(SDL_GL_SetAttribute(SDL_GL_CONTEXT_MINOR_VERSION, es3 ? 2 : es2 || es30 ? 0 : 1));
+    }
+#endif
     if (Debug::shouldDebugOpenGL())
         checkSDLError(SDL_GL_SetAttribute(SDL_GL_CONTEXT_FLAGS, SDL_GL_CONTEXT_DEBUG_FLAG));
 
@@ -727,6 +812,9 @@ void OMW::Engine::createWindow()
 
     mViewer->getEventQueue()->getCurrentEventState()->setWindowRectangle(
         0, 0, graphicsWindow->getTraits()->width, graphicsWindow->getTraits()->height);
+
+    // To share the viewer with Android interfaces
+    g_viewer = mViewer;
 }
 
 void OMW::Engine::setWindowIcon()
@@ -1112,6 +1200,8 @@ void OMW::Engine::go()
     }
 
     mLuaWorker->join();
+
+    g_viewer.release();
 
     // Save user settings
     Settings::Manager::saveUser(mCfgMgr.getUserConfigPath() / "settings.cfg");

@@ -6,6 +6,10 @@
 
 #include "windowbase.hpp"
 
+#include <memory>
+
+#include "controllernav.hpp"
+
 namespace MWGui
 {
     class SettingsWindow : public WindowBase
@@ -138,6 +142,12 @@ namespace MWGui
     private:
         void resetScrollbars();
         Files::ConfigurationManager& mCfgMgr;
+
+        // tvOS port: the D-pad reaches every setting
+        std::unique_ptr<ControllerNavigator> mControllerNav;
+        // tvOS port: hide what does nothing on an Apple TV (resolution, window, vsync, keyboard bindings...)
+        void hideTvOptions();
+        std::vector<MyGUI::Widget*> mTvHidden;
     };
 }
 

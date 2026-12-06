@@ -328,6 +328,15 @@ set(USED_OSG_PLUGINS
     osgdb_png
     osgdb_serializers_osg
     osgdb_tga)
+if(CMAKE_SYSTEM_NAME STREQUAL "tvOS")
+    # ASTC textures in KTX files: the Apple TV GPU reads ASTC natively (DXT is unpacked to RGBA by gl4es)
+    list(APPEND USED_OSG_PLUGINS osgdb_ktx)
+endif()
+
+option(OPENMW_USE_COLLADA "Load Collada (.dae) models through OpenSceneGraph's dae plugin" ON)
+if(NOT OPENMW_USE_COLLADA)
+    list(REMOVE_ITEM USED_OSG_PLUGINS osgdb_dae)
+endif()
 
 option(OPENMW_USE_SYSTEM_ICU "Use system ICU library instead of internal. If disabled, requires autotools" ON)
 if(OPENMW_USE_SYSTEM_ICU)
@@ -907,8 +916,8 @@ if (NOT APPLE AND OPENMW_DEPLOY_RUNTIME_DEPENDENCIES)
     )
 endif ()
 
-# Apple bundling
-if (APPLE)
+# Apple bundling (macOS app bundles with Qt; not tvOS, which builds no Qt apps)
+if (APPLE AND NOT CMAKE_SYSTEM_NAME STREQUAL "tvOS")
     if(CMAKE_VERSION VERSION_LESS 3.19)
         message(FATAL_ERROR "macOS packaging requires CMake 3.19 or higher to sign macOS app bundles.")
     endif()

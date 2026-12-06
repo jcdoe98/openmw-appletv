@@ -20,6 +20,12 @@ USE_OSGPLUGIN(jpeg)
 USE_OSGPLUGIN(bmp)
 USE_OSGPLUGIN(osg)
 USE_SERIALIZER_WRAPPER_LIBRARY(osg)
+#if defined(__APPLE__)
+#include <TargetConditionals.h>
+#if TARGET_OS_TV
+USE_OSGPLUGIN(ktx)
+#endif
+#endif
 #endif
 
 namespace

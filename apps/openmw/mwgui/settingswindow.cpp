@@ -1,5 +1,9 @@
 #include "settingswindow.hpp"
 
+#ifdef __APPLE__
+#include <TargetConditionals.h>
+#endif
+
 #include <array>
 #include <cmath>
 
@@ -505,6 +509,67 @@ namespace MWGui
         mControllerButtons.mA = "#{Interface:Select}";
         mControllerButtons.mB = "#{Interface:OK}";
         mControllerButtons.mLStick = "#{Interface:Mouse}";
+        mControllerButtons.mDpad = "Move"; // tvOS port: D-pad focus
+
+#if defined(__APPLE__) && TARGET_OS_TV
+        // the controls list shows the controller's bindings: there's no keyboard or mouse
+        mKeyboardMode = false;
+        mKeyboardSwitch->setStateSelected(false);
+        mControllerSwitch->setStateSelected(true);
+#endif
+        hideTvOptions();
+    }
+
+    void SettingsWindow::hideTvOptions()
+    {
+#if defined(__APPLE__) && TARGET_OS_TV
+        if (mTvHidden.empty())
+        {
+            mTvHidden.push_back(mKeyboardSwitch);
+            mTvHidden.push_back(mControllerSwitch);
+
+            // Video page: keep Post Processing (our brightness), field of view and gamma; drop the resolution
+            // list, window mode, vsync, window border and the F3 / window-mode hints, and move what's left up
+            MyGUI::Widget* fovText = nullptr;
+            getWidget(fovText, "FovText");
+            MyGUI::Widget* page = mResolutionList->getParent();
+            const int top = mResolutionList->getTop();
+            const int cut = fovText->getTop();
+            const auto isPostProcessing = [](MyGUI::Widget* w) {
+                return w->getChildCount() > 0
+                    && w->getChildAt(0)->getUserString("SettingCategory") == "Post Processing";
+            };
+            for (size_t i = 0; i < page->getChildCount(); ++i)
+            {
+                MyGUI::Widget* w = page->getChildAt(i);
+                if (w->getTop() < cut && !isPostProcessing(w))
+                    mTvHidden.push_back(w);
+            }
+            const int shift = cut - (top + 36);
+            for (size_t i = 0; i < page->getChildCount(); ++i)
+            {
+                MyGUI::Widget* w = page->getChildAt(i);
+                if (isPostProcessing(w))
+                    w->setPosition(0, top);
+                else if (w->getTop() >= cut)
+                    w->setPosition(w->getLeft(), w->getTop() - shift);
+            }
+
+            // Prefs page: the mouse emulation cursor
+            std::vector<MyGUI::Widget*> stack{ mMainWidget };
+            while (!stack.empty())
+            {
+                MyGUI::Widget* w = stack.back();
+                stack.pop_back();
+                if (w->getUserString("SettingName") == "mouse emulation cursor")
+                    mTvHidden.push_back(w->getParent());
+                for (size_t i = 0; i < w->getChildCount(); ++i)
+                    stack.push_back(w->getChildAt(i));
+            }
+        }
+        for (MyGUI::Widget* w : mTvHidden)
+            w->setVisible(false);
+#endif
     }
 
     void SettingsWindow::onTabChanged(MyGUI::TabControl* /*sender*/, size_t /*index*/)
@@ -574,6 +639,8 @@ namespace MWGui
             size = 1024;
         else if (pos == 2)
             size = 2048;
+        else
+            return; // no entry chosen (the list was closed without a pick): keep the current size, not 1 pixel
         Settings::water().mRttSize.set(size);
         apply();
     }
@@ -1184,10 +1251,15 @@ namespace MWGui
         resetScrollbars();
         renderScriptSettings();
         MWBase::Environment::get().getWindowManager()->setKeyFocusWidget(mOkButton);
+        if (mControllerNav)
+            mControllerNav->clear();
+        hideTvOptions(); // the update calls above show some of them again
     }
 
     void SettingsWindow::onClose()
     {
+        if (mControllerNav)
+            mControllerNav->clear();
         // Save user settings
         Settings::Manager::saveUser(mCfgMgr.getUserConfigPath() / "settings.cfg");
         MWBase::Environment::get().getLuaManager()->savePermanentStorage(mCfgMgr.getUserConfigPath());
@@ -1233,6 +1305,10 @@ namespace MWGui
 
     bool SettingsWindow::onControllerButtonEvent(const SDL_ControllerButtonEvent& arg)
     {
+        if (!mControllerNav)
+            mControllerNav = std::make_unique<ControllerNavigator>(mMainWidget,
+                [this](std::vector<MyGUI::Widget*>& out) { ControllerNavigator::collectInteractive(mMainWidget, out); });
+
         if (arg.button == SDL_CONTROLLER_BUTTON_B)
         {
             onOkButtonClicked(mOkButton);
@@ -1240,6 +1316,7 @@ namespace MWGui
         }
         else if (arg.button == SDL_CONTROLLER_BUTTON_LEFTSHOULDER)
         {
+            mControllerNav->clear();
             size_t index = mSettingsTab->getIndexSelected();
             index = wrap(index, mSettingsTab->getItemCount(), -1);
             mSettingsTab->setIndexSelected(index);
@@ -1248,12 +1325,15 @@ namespace MWGui
         }
         else if (arg.button == SDL_CONTROLLER_BUTTON_RIGHTSHOULDER)
         {
+            mControllerNav->clear();
             size_t index = mSettingsTab->getIndexSelected();
             index = wrap(index, mSettingsTab->getItemCount(), 1);
             mSettingsTab->setIndexSelected(index);
             MWBase::Environment::get().getWindowManager()->playSound(ESM::RefId::stringRefId("Menu Click"));
             return true;
         }
+        else if (mControllerNav->onButton(arg))
+            return true;
 
         return false;
     }

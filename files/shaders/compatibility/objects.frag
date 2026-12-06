@@ -84,11 +84,11 @@ varying vec3 passNormal;
 #if @normalMap || @diffuseParallax
 varying vec4 passTangent;
 #endif
-
+/*
 #if @additiveBlending
 #define ADDITIVE_BLENDING
 #endif
-
+*/
 #include "lib/core/fragment.h.glsl"
 #include "lib/material/parallax.glsl"
 #include "lib/material/alpha.glsl"
@@ -109,7 +109,7 @@ uniform float softFalloffDepth;
 
 #if @particleOcclusion
 #include "lib/particle/occlusion.glsl"
-uniform sampler2D orthoDepthMap;
+uniform highp sampler2D orthoDepthMap;
 varying vec3 orthoDepthMapCoord;
 #endif
 
@@ -171,7 +171,7 @@ vec2 screenCoords = gl_FragCoord.xy / screenRes;
 #endif
     vec3 viewNormal = normalToView(normal);
 #else
-    vec3 viewNormal = normalize(gl_NormalMatrix * passNormal);
+    vec3 viewNormal = normalToView(normalize(passNormal));
 #endif
 
     vec3 viewVec = normalize(passViewPos);

@@ -13,6 +13,26 @@
     @endforeach
 #endif // SHADOWS
 
+#if SHADOWS
+// PCF (from the MOMW Android port): (PCFSamples+1)^2 hardware-compared taps, each already 2x2-filtered by LINEAR
+float calcShadowing(sampler2DShadow shadowTexture, vec4 lightSpacePos)
+{
+    float offset = 1.0 / @shadowMapSize.0;
+    float numPixels = @PCFSamples.0 + 1.0;
+    float mult = (numPixels - 1.0) / 2.0;
+    float shadowing = 0.0;
+    for (float y = -mult; y <= mult; y += 1.0)
+    {
+        for (float x = -mult; x <= mult; x += 1.0)
+        {
+            vec4 offsets = vec4(x * offset, y * offset, -0.001, 0.0);
+            shadowing += min(shadow2DProj(shadowTexture, lightSpacePos + offsets * vec4(lightSpacePos.w, lightSpacePos.w, 1.0, 1.0)).r, 1.0);
+        }
+    }
+    return shadowing / (numPixels * numPixels);
+}
+#endif
+
 float unshadowedLightRatio(float distance)
 {
     float shadowing = 1.0;
@@ -32,7 +52,7 @@ float unshadowedLightRatio(float distance)
 #endif
             if (all(lessThan(shadowXYZ.xy, vec2(1.0, 1.0))) && all(greaterThan(shadowXYZ.xy, vec2(0.0, 0.0))))
             {
-                shadowing = min(shadow2DProj(shadowTexture@shadow_texture_unit_index, shadowSpaceCoords@shadow_texture_unit_index).r, shadowing);
+                shadowing = min(calcShadowing(shadowTexture@shadow_texture_unit_index, shadowSpaceCoords@shadow_texture_unit_index), shadowing);
 
                 doneShadows = all(lessThan(shadowXYZ, vec3(0.95, 0.95, 1.0))) && all(greaterThan(shadowXYZ, vec3(0.05, 0.05, 0.0)));
 #if @perspectiveShadowMaps

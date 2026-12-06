@@ -1,5 +1,13 @@
 #include "inputmanagerimp.hpp"
 
+#include <MyGUI_Gui.h>
+#include <MyGUI_ImageBox.h>
+#include <MyGUI_InputManager.h>
+
+#ifdef __APPLE__
+#include <TargetConditionals.h>
+#endif
+
 #include <components/esm3/esmreader.hpp>
 #include <components/esm3/esmwriter.hpp>
 #include <components/sdlutil/sdlinputwrapper.hpp>
@@ -56,7 +64,24 @@ namespace MWInput
     {
         mControlsDisabled = disableControls;
 
-        mInputWrapper->setMouseVisible(MWBase::Environment::get().getWindowManager()->getCursorVisible());
+        const bool cursorVisible = MWBase::Environment::get().getWindowManager()->getCursorVisible();
+        mInputWrapper->setMouseVisible(cursorVisible);
+#if TARGET_OS_TV
+        // tvOS shows no system cursor (and MyGUI's own pointer isn't drawn here): show the arrow as an image
+        static MyGUI::ImageBox* pointer = nullptr;
+        if (!pointer)
+        {
+            pointer = MyGUI::Gui::getInstance().createWidget<MyGUI::ImageBox>(
+                "ImageBox", MyGUI::IntCoord(0, 0, 32, 32), MyGUI::Align::Default, "Pointer");
+            pointer->setImageTexture("textures\\tx_cursor.dds");
+            pointer->setNeedMouseFocus(false);
+            pointer->setNeedKeyFocus(false);
+        }
+        pointer->setVisible(cursorVisible);
+        if (cursorVisible)
+            // the arrow's tip is 7 pixels in (openmw_pointer.xml's "Point 7 0" for the arrow pointer)
+            pointer->setPosition(MyGUI::InputManager::getInstance().getMousePosition() - MyGUI::IntPoint(7, 0));
+#endif
         mInputWrapper->capture(disableEvents);
 
         if (disableControls)
