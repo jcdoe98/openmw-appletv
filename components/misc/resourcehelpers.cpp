@@ -145,7 +145,7 @@ VFS::Path::Normalized Misc::ResourceHelpers::correctTexturePath(
     VFS::Path::NormalizedView resPath, const VFS::Manager& vfs)
 {
 #if defined(__APPLE__) && TARGET_OS_TV
-    // a .ktx (ASTC, which the Apple TV GPU reads natively) wins over the .dds/.tga it was converted from
+    // a .ktx (ETC2, which the Apple TV GPU reads natively; tools/convert-textures.sh in openmw-tvos) wins over the .dds/.tga it was converted from
     {
         VFS::Path::Normalized ktxPath = correctResourcePath({ { textures, bookart } }, resPath, vfs, ktx);
         if (Misc::getFileExtension(ktxPath.value()) == "ktx" && vfs.exists(ktxPath))
