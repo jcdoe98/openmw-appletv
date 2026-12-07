@@ -1,5 +1,5 @@
 // The game's data files for the shareable build: players can't be given Morrowind, so the app downloads their own
-// copy from their game server (savehub.py, the same one that keeps saves) into the cache, and again whenever tvOS
+// copy from their game server (propylon.py, the same one that keeps saves) into the cache, and again whenever tvOS
 // clears it. Adapted from the Arx Libertatis tvOS port (platform/SaveSync.mm, ArxGameData).
 
 #include "gamedata.hpp"
@@ -76,7 +76,7 @@ namespace
 @interface OMWGameData : NSObject
 @property (readonly) NSString* dataFolder; // the folder holding Morrowind.esm, once known
 @property (readonly) NSString* iniFile; // Morrowind.ini, once known
-//! The mods from the server (savehub's GET /mods/v1/openmw): {"mods": [{"path", "archives"...}], "content": [...]}
+//! The mods from the server (Propylon's GET /mods/v1/openmw): {"mods": [{"path", "archives"...}], "content": [...]}
 @property (readonly) NSDictionary* mods;
 @end
 
@@ -499,7 +499,7 @@ namespace
             {
                 case Phase::Searching:
                     mStatus.text = @"Looking for your game server…";
-                    mHelp.text = @"Start savehub on the computer that runs Atvloadly. It needs to be on the same "
+                    mHelp.text = @"Start Propylon on the computer that runs Atvloadly. It needs to be on the same "
                                  @"network as this Apple TV.";
                     break;
                 case Phase::NoData:

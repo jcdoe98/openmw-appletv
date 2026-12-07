@@ -1,4 +1,4 @@
-// Keeps a folder in step with the save server on the Mac (savehub.py), found by Bonjour.
+// Keeps a folder in step with the save server on the Mac (propylon.py), found by Bonjour.
 // From the Arx Libertatis tvOS port (platform/SaveSync.mm).
 
 #include "savesync.hpp"

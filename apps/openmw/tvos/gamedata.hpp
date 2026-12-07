@@ -10,7 +10,7 @@ namespace TVOS
     bool hasBundledGameData();
 
     /// Shareable build: makes sure the game's data files are in `folder`, downloading what's missing from the game
-    /// server (savehub.py, found by Bonjour) while a status screen shows what's happening and what to do if
+    /// server (propylon.py, found by Bonjour) while a status screen shows what's happening and what to do if
     /// something's missing. Returns once everything is here; then writes `userConfig` (the user openmw.cfg) with the
     /// data folder and the content files found (Morrowind, plus Tribunal and Bloodmoon if they're there).
     void ensureGameData(const std::string& game, const std::string& folder, const std::string& userConfig);
