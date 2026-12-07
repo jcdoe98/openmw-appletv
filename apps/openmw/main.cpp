@@ -239,6 +239,7 @@ int runApplication(int argc, char* argv[])
 #endif
 
 #if TARGET_OS_TV
+#include "tvos/audiosession.hpp"
 #include "tvos/gamedata.hpp"
 #include "tvos/savesync.hpp"
 #endif
@@ -256,6 +257,8 @@ int main(int argc, char** argv)
     setenv("OPENMW_GLES_VERSION", "30", 0); // upstream's name for ES 3.0 (!5544)
     setenv("LIBGL_ES", "2", 0);
     setenv("SDL_TV_REMOTE_AS_JOYSTICK", "0", 0);
+    // before OpenAL opens its device: an active audio session, kept active across interruptions
+    TVOS::startAudioSession();
 
     // the app's folders move with every reinstall: work from its cache folder so test files can use plain names
     if (const char* home = getenv("HOME"))

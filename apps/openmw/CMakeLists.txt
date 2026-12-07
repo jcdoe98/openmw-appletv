@@ -258,8 +258,8 @@ if(APPLE AND BUILD_OPENMW)
         # saves and settings live in the cache, which tvOS may clear: keep them on the Mac too
         enable_language(OBJCXX)
         # the shareable build imports the player's Morrowind.ini the way the PC launcher does
-        target_sources(openmw PRIVATE tvos/savesync.mm tvos/gamedata.mm ${CMAKE_SOURCE_DIR}/apps/mwiniimporter/importer.cpp)
-        set_source_files_properties(tvos/savesync.mm tvos/gamedata.mm PROPERTIES COMPILE_OPTIONS "-fobjc-arc")
+        target_sources(openmw PRIVATE tvos/savesync.mm tvos/gamedata.mm tvos/audiosession.mm ${CMAKE_SOURCE_DIR}/apps/mwiniimporter/importer.cpp)
+        set_source_files_properties(tvos/savesync.mm tvos/gamedata.mm tvos/audiosession.mm PROPERTIES COMPILE_OPTIONS "-fobjc-arc")
         # SDL2 on UIKit, the system OpenAL and the GL ES that gl4es draws with
         foreach (_framework UIKit Foundation QuartzCore OpenGLES Metal GameController CoreHaptics
                 CoreBluetooth AVFoundation AudioToolbox CoreAudio OpenAL)
