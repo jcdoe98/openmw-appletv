@@ -28,6 +28,12 @@
 #include "../mwgui/windowbase.hpp"
 
 #include "actions.hpp"
+#if defined(__APPLE__)
+#include <TargetConditionals.h>
+#endif
+#if TARGET_OS_TV
+#include "../tvos/gamedata.hpp"
+#endif
 #include "bindingsmanager.hpp"
 #include "mousemanager.hpp"
 
@@ -293,14 +299,17 @@ namespace MWInput
             return;
 
 #if TARGET_OS_TV
-        // Create (Back) did nothing useful on the TV: it was the console key, a developer tool hidden in the
-        // shareable build (user, 2026-12-04). The simulator keeps it for testing.
+        // Create (Back) is the console key (the ` key). Hidden in the shareable build, where it's only a developer
+        // tool (user, 2026-12-04); kept in the personal build, which carries the game (user, 2026-12-06: "my `
+        // binding is messed up"), and in the simulator for testing.
         if (arg.button == SDL_CONTROLLER_BUTTON_BACK)
         {
+            bool console = TVOS::hasBundledGameData();
 #if TARGET_OS_SIMULATOR
-            if (!MyGUI::InputManager::getInstance().isModalAny())
-                MWBase::Environment::get().getWindowManager()->toggleConsole();
+            console = true;
 #endif
+            if (console && !MyGUI::InputManager::getInstance().isModalAny())
+                MWBase::Environment::get().getWindowManager()->toggleConsole();
             return;
         }
 #endif

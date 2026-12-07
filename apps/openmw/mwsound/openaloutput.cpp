@@ -1,3 +1,6 @@
+#if defined(__APPLE__)
+#include <TargetConditionals.h>
+#endif
 #include <algorithm>
 #include <array>
 #include <atomic>
@@ -844,6 +847,13 @@ namespace MWSound
             if (maxtotal == 0) // workaround for broken implementations
                 maxtotal = 256;
         }
+#if TARGET_OS_TV
+        // Apple's OpenAL hands out 256 sources but plays only about 32 at once (playing and paused ones count);
+        // past that alSourcePlay fails with error -1 and every new sound effect stays silent (Apple TV,
+        // 2026-12-06: "AL error Unknown Internal Error (-1) @ playSound3D" from the first cell on). With 32
+        // sources OpenMW itself drops the least important sound when it needs one.
+        maxtotal = std::min<ALCuint>(maxtotal, 32);
+#endif
         for (size_t i = 0; i < maxtotal; i++)
         {
             ALuint src = 0;
